@@ -3,6 +3,9 @@
 - Project values belong in `project.conf`. A script never hardcodes a name, port or path.
 - No password, token or server address in git, including in examples and documents.
 - Every script must be safe to run again.
+- A step that creates something on the server calls `record`, only when it did not exist before, and
+  `uninstall.sh` and `status.sh` learn about it.
+- A command that deletes supports `DRY_RUN` and asks for a typed confirmation.
 - A step that changes something is explained first:
 
   ```bash

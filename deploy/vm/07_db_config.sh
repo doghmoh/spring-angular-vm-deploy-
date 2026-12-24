@@ -39,12 +39,15 @@ setup_database() {
       "psql: $verb ROLE $DB_USER"; then
     # Sent on standard input so that the password does not show in the process list
     printf "%s ROLE %s LOGIN PASSWORD '%s';\n" "$verb" "$DB_USER" "${password//\'/\'\'}" | sudo -u postgres psql -q -v ON_ERROR_STOP=1
+    if [ "$verb" = CREATE ]; then record dbuser "$DB_USER"; fi
   fi
   if explain "Create the database $DB_NAME if absent" \
       "a separate database keeps its data apart from the other applications" \
       "createdb --owner=$DB_USER $DB_NAME"; then
-    [ "$(sudo -u postgres psql -tAc "select 1 from pg_database where datname='$DB_NAME'")" = 1 ] \
-      || sudo -u postgres createdb --owner="$DB_USER" --encoding=UTF8 "$DB_NAME"
+    if ! database_exists "$DB_NAME"; then
+      sudo -u postgres createdb --owner="$DB_USER" --encoding=UTF8 "$DB_NAME"
+      record database "$DB_NAME"
+    fi
   fi
   # Verify now rather than discover it in the application logs
   PGPASSWORD=$password psql "host=127.0.0.1 dbname=$DB_NAME user=$DB_USER" -tAc 'select 1' > /dev/null

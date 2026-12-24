@@ -6,6 +6,8 @@
 
 setup_folders() {
   step "Service account and folders"
+  local had_account=yes
+  id "$APP_NAME" &> /dev/null || had_account=no
   if explain "Create the service account '$APP_NAME'" \
       "the application runs without root and nobody can log in with it, which limits damage" \
       "useradd --system --shell /sbin/nologin $APP_NAME"; then
@@ -19,6 +21,7 @@ setup_folders() {
     install -d -o root -g "$APP_NAME" -m 750 "$CONF_DIR"
     install -d -o root -g root -m 700 "$BACKUP_DIR"
   fi
+  if [ "$had_account" = no ] && id "$APP_NAME" &> /dev/null; then record account "$APP_NAME"; fi
 }
 
 # --- Run ----------------------------------------------------------------------

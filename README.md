@@ -21,12 +21,22 @@ AlmaLinux VM over SSH and run them behind Nginx with PostgreSQL.
 
 ## Daily use
 
-| Task | Command |
+Open the menu with `deploy\deploy.cmd` (Windows) or `bash deploy/deploy.sh`, or give a command:
+
+| Command (`bash deploy/deploy.sh ...`) | Does |
 |---|---|
-| Menu: test, build, send, install | `deploy\deploy.cmd` (Windows) or `bash deploy/deploy.sh` |
-| New version | Menu `4`, then `r` |
-| Check the server | Menu `9`, then `check` |
-| Previous version | Menu `9`, then `rollback` |
+| `setup-ssh` | SSH key login: the VM password is typed one last time |
+| `doctor` | Checks your machine, the settings and the access to the VM |
+| `build`, then `send` | Builds, then sends over one connection |
+| `release` | Installs what was sent |
+| `status` | How far the installation is, step by step, in percent |
+| `versions`, `rollback [version]` | Lists versions, goes back to one |
+| `restore [file]` | Lists database backups, restores one |
+| `logs`, `report` | Reads the log, writes a report file without secrets |
+| `clean` | Deletes old versions |
+| `uninstall [--purge]` | Removes the application; `--purge` also deletes its data |
+
+`--dry-run` shows what `uninstall`, `restore`, `rollback` or `clean` would do, without changing anything.
 
 ## Documentation
 

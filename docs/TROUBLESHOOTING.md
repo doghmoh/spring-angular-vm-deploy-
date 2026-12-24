@@ -8,6 +8,9 @@
 | `port ... is used by` | Another program has the port | Change `APP_PORT` or `WEB_PORT` |
 | `nothing in .../upload/<APP_NAME>` | Nothing sent, or sent as another user | Send again, install as the same user |
 | `$'\r': command not found` | Windows line endings in a script | Add the `.gitattributes` rule, check the files out again |
+| The password is asked several times | No SSH key | `bash deploy/deploy.sh setup-ssh` |
+| `unknown command` from the VM | Old scripts on the VM | `bash deploy/deploy.sh update-scripts` |
+| Not sure what is installed | | `bash deploy/deploy.sh status` |
 | `502 Bad Gateway` | Application stopped or still starting | `journalctl -u <APP_NAME> -n 60` |
 | Application does not start after a release | Missing variable or failed migration | Read the log, then `rollback` |
 | Another site on the VM stops answering | Nginx sites in conflict | See below |
