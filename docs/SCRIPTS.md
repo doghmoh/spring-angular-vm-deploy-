@@ -16,7 +16,9 @@ All paths are relative to `deploy/`.
 |---|---|
 | `1_build_backend.sh` | Jar, with tests |
 | `2_build_frontend.sh` | Angular, with lint and tests |
-| `3_send_to_vm.sh` | Copies the release and the VM scripts |
+| `3_send_to_vm.sh` | Sends the release and the VM scripts over one connection |
+| `setup_ssh.sh` | Creates a key if needed and adds it to the VM |
+| `doctor.sh` | Checks this machine and the settings |
 
 **`vm/` (the server, with `sudo`)**
 
@@ -35,7 +37,13 @@ All paths are relative to `deploy/`.
 | `10_backup_config.sh` | Nightly backup |
 | `11_install_release.sh` | Installs the newest upload |
 | `12_check_install.sh` | OK / FAIL for each point |
-| `rollback_release.sh` | Previous version |
+| `rollback_release.sh` | Previous or chosen version |
+| `status.sh` | State of each step, percentage |
+| `versions.sh` | Installed versions |
+| `restore.sh` | Restores a database backup |
+| `clean.sh` | Deletes old releases |
+| `report.sh` | State and logs in a file, secrets masked |
+| `uninstall.sh` | Removes what the installation created |
 | `harden_ssh.sh` | No SSH passwords, no root login (run last) |
 
 `lib*.sh` hold shared code. To add a step, add a numbered script: it is picked up automatically.

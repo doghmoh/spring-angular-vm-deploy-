@@ -10,6 +10,15 @@
 
 ## 2. Prepare SSH (once)
 
+After step 5 of the [README](../README.md), one command does it, and the VM password is typed one last time:
+
+```bash
+bash deploy/deploy.sh setup-ssh
+bash deploy/deploy.sh doctor       # check everything before the first build
+```
+
+By hand:
+
 ```bash
 ssh-keygen -t ed25519
 ssh-copy-id deploy@<VM_IP>
@@ -64,25 +73,50 @@ The application is unavailable during the restart.
 
 ## 7. Rollback
 
-Menu `9`, then `rollback`.
+`bash deploy/deploy.sh rollback` returns to the previous version. `versions` lists all of them, and
+`rollback <version>` goes to the one you choose.
 
 A rollback restarts the previous jar and web files. It does **not** undo database migrations.
 Prefer migrations that the previous version can live with (add first, remove in a later release).
 Otherwise restore the backup made before the upgrade:
 
 ```bash
-sudo systemctl stop <APP_NAME>
-sudo -u postgres dropdb <DB_NAME>
-sudo -u postgres createdb --owner=<DB_USER> --encoding=UTF8 <DB_NAME>
-# the backup folder is readable by root only, hence "sudo cat"
-sudo cat /var/backups/<APP_NAME>/db-<date>.dump | sudo -u postgres pg_restore --exit-on-error -d <DB_NAME>
-sudo systemctl start <APP_NAME>
+bash deploy/deploy.sh restore                                  # lists the backups
+bash deploy/deploy.sh restore db-20260131-013000.dump --dry-run
+bash deploy/deploy.sh restore db-20260131-013000.dump
 ```
 
-This **deletes the current database** and replaces it with the backup: everything written after that backup is
-lost. Check the file name and the database name before running it, and try the procedure on a test server first.
+The backup is first loaded next to the live database, so a damaged file changes nothing. The data being
+replaced is kept as a database named `<DB_NAME>_before_<date>` (and the files as `uploads.before-<date>`):
+delete them once everything is verified, they use disk space. Everything written after the backup is no
+longer visible in the application.
 
-## 8. Daily commands on the VM
+## 8. Status, uninstall, cleaning
+
+```bash
+bash deploy/deploy.sh status
+```
+
+Checks each step on the real VM and changes nothing: `OK`, `PARTIAL`, `MISSING`, a percentage and the next step.
+
+```bash
+bash deploy/deploy.sh uninstall --dry-run      # read this list first
+bash deploy/deploy.sh uninstall                # removes the application, keeps the data
+bash deploy/deploy.sh uninstall --purge        # also deletes database, files, backups and secrets
+```
+
+The installation records in `/etc/<APP_NAME>/installed.list` what it really created. Uninstall backs up first,
+asks you to type the application name, then verifies what is gone. It never removes packages, PostgreSQL,
+Nginx, SELinux settings, SSH hardening or a Let's Encrypt certificate.
+An application installed before this record existed: only what carries its name is removed, and the database,
+database user and firewall port are listed for you to check by hand.
+
+`clean` keeps the running version, the previous one and the `KEEP_RELEASES` newest.
+
+The server commands need the scripts of this repository on the VM: after updating the kit, run
+`bash deploy/deploy.sh update-scripts`.
+
+## 9. Daily commands on the VM
 
 ```bash
 systemctl status <APP_NAME> --no-pager     # is it running

@@ -15,6 +15,8 @@ setup_firewall() {
         "users reach the application there; --permanent keeps it after a reboot, without reloading the rules of others" \
         "firewall-cmd --add-port=$WEB_PORT/tcp"; then
       # now and after reboot, without a reload that would drop the temporary rules of others
+      # recorded only when it was closed: uninstall must not close a port of somebody else
+      if ! firewall-cmd --permanent --query-port="$WEB_PORT/tcp" > /dev/null; then record port "$WEB_PORT"; fi
       firewall-cmd --add-port="$WEB_PORT/tcp"
       firewall-cmd --permanent --add-port="$WEB_PORT/tcp"
     fi

@@ -77,3 +77,76 @@ ask() { # variable, question
 
 # Reads one value from the application environment file
 env_value() { sed -n "s/^$1=//p" "$ENV_FILE" | sed "s/^'//; s/'\$//"; }
+
+# -----------------------------------------------------------------------------
+# Installation record: what the installation really created, so that uninstall
+# never removes something that was there before
+# -----------------------------------------------------------------------------
+case $APP_NAME in
+  root | nginx | postgres | postgresql | sshd | systemd | java | pki | rpm | dnf | tomcat | docker)
+    die "APP_NAME=$APP_NAME is the name of a system component: choose another one" ;;
+esac
+
+RECORD=$CONF_DIR/installed.list
+RUN_ID=${RUN_ID:-$(date +%Y%m%d-%H%M%S)}
+export RUN_ID
+
+recorded() { # kind [value]
+  [ -f "$RECORD" ] && awk -F'|' -v k="$1" -v v="${2:-}" '$3 == k && (v == "" || $4 == v) {found = 1} END {exit !found}' "$RECORD"
+}
+
+record() { # kind value
+  [ -d "$CONF_DIR" ] || install -d -m 750 "$CONF_DIR"
+  [ -f "$RECORD" ] || install -o root -g root -m 600 /dev/null "$RECORD"
+  if ! recorded "$1" "$2"; then
+    printf '%s|%s|%s|%s\n' "$(date '+%Y-%m-%d %H:%M')" "$RUN_ID" "$1" "$2" >> "$RECORD"
+  fi
+}
+
+forget() { # kind
+  if [ -f "$RECORD" ]; then sed -i "/^[^|]*|[^|]*|$1|/d" "$RECORD"; fi
+}
+
+# -----------------------------------------------------------------------------
+# Database and backup helpers
+# -----------------------------------------------------------------------------
+pg() { sudo -u postgres psql -tAc "$1"; }
+pg_reachable() { command -v psql > /dev/null && pg 'select 1' > /dev/null 2>&1; }
+database_exists() { [ "$(pg "select 1 from pg_database where datname='$1'")" = 1 ]; }
+role_exists() { [ "$(pg "select 1 from pg_roles where rolname='$1'")" = 1 ]; }
+database_is_local() { [ ! -f "$ENV_FILE" ] || [[ $(env_value DB_URL) == *//127.0.0.1:* ]]; }
+
+# Database and uploaded files into a folder. Unlike the nightly backup it deletes nothing.
+backup_to() { # folder
+  local stamp
+  stamp=$(date +%Y%m%d-%H%M%S)
+  install -d -o root -g root -m 700 "$1"
+  if database_is_local && database_exists "$DB_NAME"; then
+    (umask 077; sudo -u postgres "$PG_DUMP" -Fc "$DB_NAME" > "$1/db-$stamp.dump")
+    echo "Database saved in $1/db-$stamp.dump"
+  fi
+  if [ -d "$DATA_DIR/uploads" ]; then
+    (umask 077; tar -C "$DATA_DIR" -czf "$1/uploads-$stamp.tar.gz" uploads)
+    echo "Files saved in $1/uploads-$stamp.tar.gz"
+  fi
+}
+
+# Says what would be done in a dry run, does it otherwise
+change() { # description, command...
+  local label=$1
+  shift
+  if [ "${DRY_RUN:-no}" = yes ]; then
+    info "would $label"
+  else
+    info "$label"
+    "$@"
+  fi
+}
+
+# Destructive commands: the person types the expected words
+confirm_typed() { # expected words, question
+  [ -t 0 ] || die "this command asks for a confirmation: run it in a terminal"
+  local answer
+  read -r -p "$2 (type: $1): " answer
+  [ "$answer" = "$1" ] || die "not confirmed, nothing changed"
+}

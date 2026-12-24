@@ -4,6 +4,8 @@
 #  Menu to test, build, send and install. After each action it says what to do next
 #  and comes back to the menu.
 #  It only calls the scripts of local/ (build, send) and install-vm.sh (on the VM).
+#
+#  Without the menu:  bash deploy/deploy.sh <command>    ("help" lists the commands)
 # =============================================================================
 . "$(dirname "$0")/local/lib.sh"      # project.conf, deploy.env, folders, messages
 export RUN_ALL=1                      # the menu says what comes next, not each script
@@ -11,7 +13,6 @@ export RUN_ALL=1                      # the menu says what comes next, not each 
 # the variables listed in LOCAL_BUILD_BLANK_VARS (project.conf) are emptied
 for name in ${LOCAL_BUILD_BLANK_VARS:-}; do export "$name="; done
 set +e                                # a failed action returns to the menu instead of closing it
-choose_mode                           # tips and confirmation before each step, or not
 
 build_backend()  { bash "$script_dir/local/1_build_backend.sh"; }
 build_frontend() { bash "$script_dir/local/2_build_frontend.sh"; }
@@ -21,13 +22,13 @@ send()           { bash "$script_dir/local/3_send_to_vm.sh"; }
 built_on() { if [ -f "$1" ]; then date -r "$1" '+%Y-%m-%d %H:%M'; else echo "not built"; fi; }
 
 # Runs a command of install-vm.sh on the VM. -t: so that it can ask for passwords and questions
-on_vm() { # install | release | check | rollback
-  local ssh_opts=(-t -o ConnectTimeout=15 -p "${DEPLOY_PORT:-22}")
-  [ -z "${SSH_KEY:-}" ] || ssh_opts+=(-i "$SSH_KEY")
+on_vm() { # command and options of install-vm.sh
+  local arguments=""
+  if [ $# -gt 0 ]; then arguments=$(printf ' %q' "$@"); fi
   local sudo="sudo "
   [ "$DEPLOY_USER" != root ] || sudo=""
-  step "On the VM: install-vm.sh $1"
-  ssh "${ssh_opts[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "${sudo}bash deploy-$APP_NAME/install-vm.sh $1"
+  step "On the VM: install-vm.sh $*"
+  ( ssh_setup && ssh -t "${ssh_opts[@]}" "$target" "${sudo}bash deploy-$APP_NAME/install-vm.sh$arguments" )
 }
 
 ask_install() {
@@ -87,7 +88,63 @@ build_and_send() { # build functions to run first
 fix_build="read the first [ERROR] above, fix it (test it with 1, 2 or 3), then try again. Nothing was sent."
 fix_vm="check the VM address and password or SSH key, read the message above, then try again."
 
+# ---------------------------------------------------------------- commands
+usage() {
+  cat <<'EOF'
+Usage: bash deploy/deploy.sh [command]      without a command: the menu
+
+  On your machine
+    setup-ssh            SSH key login: no more password prompts
+    doctor               check tools, settings and access to the VM
+    test                 backend tests, frontend lint and tests
+    build                build the jar and the web files
+    send                 send the last build to the VM
+    update-scripts       send the VM scripts only
+
+  On the VM
+    install              full installation
+    release              install the newest upload
+    status               how far the installation is
+    check                health checks
+    versions             installed versions
+    rollback [version]   go back to a version
+    restore [file]       list the backups, or restore one
+    logs [-f]            application log
+    clean                delete old releases
+    report               state and logs in a file on the VM
+    uninstall [--purge]  remove the application (--purge: its data too)
+    harden-ssh           no SSH passwords, no root login
+
+  --dry-run shows what uninstall, restore, rollback or clean would do.
+EOF
+}
+
+run_command() {
+  local command=$1
+  shift
+  case $command in
+    help | -h | --help) usage ;;
+    setup-ssh) bash "$script_dir/local/setup_ssh.sh" ;;
+    doctor) bash "$script_dir/local/doctor.sh" ;;
+    test) test_backend && test_frontend ;;
+    build) build_backend && build_frontend ;;
+    send) need_server && send ;;
+    update-scripts) need_server && bash "$script_dir/local/3_send_to_vm.sh" scripts ;;
+    install | release | status | check | versions | rollback | restore | logs | clean | report | uninstall | harden-ssh)
+      need_server && on_vm "$command" "$@" ;;
+    *) usage; die "unknown command: $command" ;;
+  esac
+}
+
+if [ $# -gt 0 ]; then
+  # A command does what it says without asking first; GUIDED=yes brings the explanations back
+  export GUIDED=${GUIDED:-no}
+  run_command "$@"
+  exit $?
+fi
+
 # ---------------------------------------------------------------- menu
+choose_mode                           # tips and confirmation before each step, or not
 while true; do
   jars=("$BACKEND_DIR"/target/*.jar)
   printf '\n%s========== %s ==========%s\n' "$C_TITLE" "$APP_NAME" "$C_END"
@@ -108,7 +165,9 @@ while true; do
     8) Build everything, do not send
    10) Build everything WITHOUT tests, then send
   SERVER
-    9) Install / check / roll back on the VM
+    9) On the VM: status, versions, rollback, logs, uninstall...
+   11) Set up the SSH key (no more password prompts)
+   12) Check this machine and the settings
     q) Quit
 EOF
   read -r -p "Choice: " choice || break
@@ -147,15 +206,25 @@ EOF
           info "Cancelled."
         fi ;;
     9) need_server || continue
-       read -r -p "release, check or rollback (empty: cancel): " action
+       info "status, check, release, versions, rollback, restore, logs, clean, report, uninstall"
+       info "If the VM says \"unknown command\", run update-scripts first (below)."
+       read -r -p "Command, or update-scripts (empty: cancel): " action
        case $action in
-         release | check | rollback)
+         update-scripts)
+           run_command update-scripts
+           advise $? "$action" "choose 9 again." "$fix_vm" ;;
+         release | check | status | versions | rollback | restore | logs | clean | report | uninstall)
+           # menu removals keep the data: --purge is typed as a command, on purpose
            on_vm "$action"
-           advise $? "$action" "open the application and check it." "$fix_vm" ;;
+           advise $? "$action" "read the result above." "$fix_vm" ;;
          *) info "Cancelled." ;;
        esac ;;
+    11) bash "$script_dir/local/setup_ssh.sh"
+        advise $? "SSH setup" "deploy with 4." "read the message above, then try again." ;;
+    12) bash "$script_dir/local/doctor.sh"
+        advise $? "Machine check" "deploy with 4." "fix the FAIL lines above." ;;
     q) break ;;
-    *) warn "Type a number from 1 to 10, or q." ;;
+    *) warn "Type a number from 1 to 12, or q." ;;
   esac
 done
 info "Bye."

@@ -24,3 +24,26 @@ activate() { # version
   systemctl restart "$APP_NAME"
   wait_ready || die "version $1 does not start, see the log above. Previous version: sudo bash $DEPLOY_DIR/install-vm.sh rollback"
 }
+
+# Reads release names on standard input, prints those that can be deleted:
+# never the current one, the previous one, or the newest ones
+releases_to_delete() { # number of newest to keep, current, previous
+  sort -r | awk -v keep="$1" -v cur="$2" -v prev="$3" 'NR > keep && $0 != cur && $0 != prev'
+}
+
+# Replaces secret values in a text read on standard input
+mask_secrets() { # [environment file]
+  local text name value
+  text=$(cat)
+  if [ -n "${1:-}" ] && [ -f "$1" ]; then
+    while IFS='=' read -r name value; do
+      case $name in *PASSWORD* | *SECRET* | *TOKEN* | *KEY*) ;; *) continue ;; esac
+      value=${value%$'\r'}
+      value=${value#\'}
+      value=${value%\'}
+      if [ ${#value} -ge 4 ]; then text=${text//"$value"/***}; fi
+    done < "$1"
+  fi
+  printf '%s\n' "$text" \
+    | sed -E 's/(Bearer )[A-Za-z0-9._~+\/=-]+/\1***/g; s/(([Pp]assword|[Ss]ecret|[Tt]oken)["'\'']?[[:space:]]*[=:][[:space:]]*["'\'']?)[^[:space:]"'\'',;}]+/\1***/g'
+}

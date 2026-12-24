@@ -26,3 +26,21 @@ FRONTEND_DIR=$(cd "$FRONTEND_DIR" && pwd)
 
 # Builds and tests on this machine must never reach a shared service
 for name in ${LOCAL_BUILD_BLANK_VARS:-}; do export "$name="; done
+
+# -----------------------------------------------------------------------------
+# SSH. Best practice: a key (see setup-ssh). A password of deploy.env is used only when one is set
+# -----------------------------------------------------------------------------
+ssh_setup() {
+  : "${DEPLOY_HOST:?set DEPLOY_HOST in $server_conf}"
+  : "${DEPLOY_USER:?set DEPLOY_USER in $server_conf}"
+  DEPLOY_PORT=${DEPLOY_PORT:-22}
+  DEPLOY_PASSWORD=${DEPLOY_PASSWORD:-}
+  SSH_KEY=${SSH_KEY:-}
+  SSH_KEY=${SSH_KEY/#\~/$HOME}
+  target=$DEPLOY_USER@$DEPLOY_HOST
+  ssh_opts=(-o ConnectTimeout=15 -p "$DEPLOY_PORT")
+  if [ -n "$SSH_KEY" ]; then ssh_opts+=(-i "$SSH_KEY"); fi
+}
+
+# True when the VM accepts a key: no password is asked
+key_login_works() { ssh "${ssh_opts[@]}" -o BatchMode=yes "$target" true < /dev/null 2> /dev/null; }
