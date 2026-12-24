@@ -1,0 +1,21 @@
+name: Check scripts
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax
+        run: for f in deploy/*.sh deploy/*/*.sh; do bash -n "$f"; done
+      - name: ShellCheck
+        run: shellcheck --severity=error deploy/*.sh deploy/*/*.sh
+      - name: No server settings committed
+        run: test -z "$(git ls-files deploy/deploy.env)"

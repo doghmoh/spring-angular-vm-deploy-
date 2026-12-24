@@ -1,0 +1,5 @@
+*.sh text eol=lf
+*.conf text eol=lf
+*.env text eol=lf
+*.example text eol=lf
+*.cmd text eol=crlf
