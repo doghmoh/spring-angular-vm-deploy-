@@ -44,3 +44,7 @@ These scripts deploy from a developer machine, which suits test and demonstratio
 **Production deployments should go through a CI/CD pipeline, after approval.** The pipeline can run the same scripts.
 
 Not covered: CI/CD, monitoring, copying backups off the VM, zero-downtime upgrades.
+
+## License
+
+[MIT](LICENSE): free to use, change and share, including commercially. Keep the copyright notice. No warranty.
